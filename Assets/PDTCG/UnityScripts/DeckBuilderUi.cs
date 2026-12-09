@@ -29,7 +29,17 @@ public class DeckBuilderUi
     static readonly string[] colorNames = { "전체", "빨강", "파랑" };
     int typeFilter, colorFilter, index;
     CardData selected;
-    Coroutine noticeRoutine;
+    Coroutine noticeRoutine, searchRoutine;
+
+    // 검색/레벨 필터 (구워진 화면에 해당 컨트롤이 없으면 null이고, 필터 값은 기본값(전체/빈 검색어)으로 남는다)
+    TMP_Dropdown levelDropdown;
+    TMP_InputField searchInput;
+    TextMeshProUGUI resultCount;
+    int levelFilter;                                   // 0 = 전체
+    string query = "";
+    readonly List<int> levelValues = new List<int>();  // 드롭다운 항목 번호 -> 레벨 (0 = 전체)
+    static readonly Dictionary<string, string> searchCache = new Dictionary<string, string>();
+    const string Cho = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
 
     static readonly Color Normal = new Color(0.2f, 0.25f, 0.4f, 0.95f), Active = new Color(0.25f, 0.5f, 0.95f, 0.95f);
     static readonly Color Bg = new Color(0.05f, 0.07f, 0.12f, 1f);
@@ -51,6 +61,8 @@ public class DeckBuilderUi
     {
         index = Mathf.Clamp(PlayerProfile.Selected, 0, PlayerProfile.Decks.Count - 1);
         screen.gameObject.SetActive(true);
+        searchCache.Clear();
+        RebuildLevelOptions();
         RebuildCatalogItems();
         catalogList.ScrollToTop();
         Refresh();
@@ -89,6 +101,7 @@ public class DeckBuilderUi
             UiKit.Button(screen, colorNames[i] == "전체" ? "모든 색" : colorNames[i], 24 + i * 190, 162, 182, 52, null, 26).name = "ColorButton_" + i;
         RectTransform catalogContent;
         UiKit.MakeScroll(screen, 24, 226, 956, 830, out catalogContent, false).name = "CatalogScroll";
+        AddSearchBar(screen);   // 레벨 드롭다운, 검색창, 결과 장수, 초기화 버튼 (CatalogScroll 위치도 아래로 조정)
 
         // ---- 가운데: 카드 정보 ----
         var info = UiKit.Panel(screen, "InfoPanel", new Color(0f, 0f, 0f, 0.35f));
@@ -110,7 +123,7 @@ public class DeckBuilderUi
         var deckLabel = UiKit.Text(screen, "덱 1 / 1", 28, TextAlignmentOptions.Center, Color.white); deckLabel.name = "DeckLabel";
         UiKit.Place(deckLabel.rectTransform, rx + 76, 100, rw - 152, 56);
         UiKit.Button(screen, ">", rx + rw - 70, 100, 70, 56, null, 30).name = "NextDeckButton";
-        CreateNameInput(screen, rx, 164, rw, 56);
+        CreateInput(screen, "NameInput", "덱 이름", rx, 164, rw, 56);
         var counts = UiKit.Text(screen, "덱 0 / 50     디지타마 0 / 5", 28, TextAlignmentOptions.Left, Color.white); counts.name = "CountsText";
         UiKit.Place(counts.rectTransform, rx, 230, rw, 40);
         var notice = UiKit.Text(screen, "", 24, TextAlignmentOptions.Left, new Color(1f, 0.85f, 0.4f)); notice.name = "NoticeText";
@@ -128,9 +141,9 @@ public class DeckBuilderUi
         return screen;
     }
 
-    static void CreateNameInput(RectTransform screen, float x, float y, float w, float h)
+static void CreateInput(RectTransform screen, string name, string placeholder, float x, float y, float w, float h)
     {
-        var go = new GameObject("NameInput", typeof(RectTransform), typeof(Image), typeof(TMP_InputField));
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(TMP_InputField));
         go.transform.SetParent(screen, false);
         UiKit.Place((RectTransform)go.transform, x, y, w, h);
         go.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.5f);
@@ -142,7 +155,7 @@ public class DeckBuilderUi
         var txt = GameHud.Label((RectTransform)area.transform, "", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10), 28);
         txt.name = "Text";
         UiKit.Stretch(txt.rectTransform); txt.alignment = TextAlignmentOptions.Left;
-        var ph = GameHud.Label((RectTransform)area.transform, "덱 이름", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10), 28);
+        var ph = GameHud.Label((RectTransform)area.transform, placeholder, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10), 28);
         ph.name = "Placeholder";
         UiKit.Stretch(ph.rectTransform); ph.alignment = TextAlignmentOptions.Left; ph.color = new Color(1f, 1f, 1f, 0.35f);
 
@@ -153,6 +166,73 @@ public class DeckBuilderUi
         var f = KoreanFont.Get();
         if (f != null) input.fontAsset = f;
         input.characterLimit = 24;
+    }
+
+    /// <summary>검색/필터 컨트롤을 추가한다. 이미 있는 것은 건드리지 않고, CatalogScroll만 아래로 내린다. (이미 구워진 화면에 에디터에서 호출해도 안전)</summary>
+    public static void AddSearchBar(RectTransform screen)
+    {
+        var scroll = screen.Find("CatalogScroll") as RectTransform;
+        if (scroll != null) UiKit.Place(scroll, 24, 288, 956, 768);
+
+        if (screen.Find("LevelDropdown") == null) CreateDropdown(screen, "LevelDropdown", 600, 162, 200, 52);
+        if (screen.Find("ResultCount") == null)
+        {
+            var rc = UiKit.Text(screen, "29장", 26, TextAlignmentOptions.Right, new Color(0.65f, 0.72f, 0.85f)); rc.name = "ResultCount";
+            UiKit.Place(rc.rectTransform, 810, 162, 170, 52);
+        }
+        if (screen.Find("SearchInput") == null)
+        {
+            CreateInput(screen, "SearchInput", "카드 이름 · 번호 · 효과로 검색  (초성 가능)", 24, 226, 760, 52);
+            screen.Find("SearchInput").GetComponent<TMP_InputField>().characterLimit = 40;
+        }
+        if (screen.Find("SearchClearButton") == null) UiKit.Button(screen, "×", 790, 226, 60, 52, null, 32).name = "SearchClearButton";
+        if (screen.Find("FilterResetButton") == null) UiKit.Button(screen, "초기화", 856, 226, 124, 52, null, 24).name = "FilterResetButton";
+    }
+
+    static void CreateDropdown(RectTransform screen, string name, float x, float y, float w, float h)
+    {
+        var go = TMP_DefaultControls.CreateDropdown(new TMP_DefaultControls.Resources());   // 스프라이트 없이 단색으로 그린다 (다른 UI와 같은 평면 스타일)
+        go.name = name;
+        go.transform.SetParent(screen, false);
+        UiKit.Place((RectTransform)go.transform, x, y, w, h);
+        var dd = go.GetComponent<TMP_Dropdown>();
+        var panel = new Color(0.2f, 0.25f, 0.4f, 0.95f);
+        go.GetComponent<Image>().color = panel;
+
+        dd.captionText.color = Color.white; dd.captionText.fontSize = 24; dd.captionText.alignment = TextAlignmentOptions.Left;
+
+        var arrow = go.transform.Find("Arrow") as RectTransform;   // 스프라이트가 없어서 작은 마름모로 표시
+        if (arrow != null)
+        {
+            arrow.sizeDelta = new Vector2(12f, 12f);
+            arrow.anchoredPosition = new Vector2(-20f, 0f);
+            arrow.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            arrow.GetComponent<Image>().color = new Color(0.85f, 0.9f, 1f);
+        }
+
+        var tpl = dd.template;
+        tpl.GetComponent<Image>().color = new Color(0.1f, 0.12f, 0.2f, 0.98f);
+        tpl.sizeDelta = new Vector2(0f, 308f);   // 한 번에 7개쯤 보인다
+        var item = dd.itemText.transform.parent as RectTransform;
+        item.sizeDelta = new Vector2(0f, 44f);
+        ((RectTransform)item.parent).sizeDelta = new Vector2(0f, 52f);
+        dd.itemText.color = Color.white; dd.itemText.fontSize = 24;
+        var itemBg = item.Find("Item Background");
+        if (itemBg != null) itemBg.GetComponent<Image>().color = panel;
+        var chk = item.Find("Item Checkmark");
+        if (chk != null) chk.GetComponent<Image>().color = new Color(1f, 0.9f, 0.4f);
+        var sb = tpl.GetComponentInChildren<Scrollbar>(true);
+        if (sb != null)
+        {
+            var sbImg = sb.GetComponent<Image>(); if (sbImg != null) sbImg.color = new Color(0f, 0f, 0f, 0.3f);
+            if (sb.handleRect != null) sb.handleRect.GetComponent<Image>().color = new Color(0.5f, 0.6f, 0.9f);
+        }
+
+        dd.ClearOptions();
+        dd.options.Add(new TMP_Dropdown.OptionData("레벨 전체"));
+        dd.SetValueWithoutNotify(0);
+        dd.RefreshShownValue();
+        foreach (var t in go.GetComponentsInChildren<TextMeshProUGUI>(true)) KoreanFont.Apply(t);
     }
 
     // ================= 연결 (런타임 동작) =================
@@ -176,6 +256,7 @@ public class DeckBuilderUi
     void Bind()
     {
         Click("CloseButton", Close);
+        BindSearch();
 
         typeButtons.Clear(); colorButtons.Clear();
         for (int i = 0; i < typeNames.Length; i++)
@@ -213,6 +294,123 @@ public class DeckBuilderUi
         nameInput.onEndEdit.RemoveAllListeners();
         nameInput.onEndEdit.AddListener(s => { if (s.Trim().Length > 0) { Cur.Name = s.Trim(); PlayerProfile.Save(); } Refresh(); });
     }
+
+// 검색창, 레벨 드롭다운, 결과 장수, 초기화 버튼 연결. 구워진 화면에 없으면 건너뛴다.
+    void BindSearch()
+    {
+        var ld = screen.Find("LevelDropdown");
+        if (ld != null)
+        {
+            levelDropdown = ld.GetComponent<TMP_Dropdown>();
+            levelDropdown.onValueChanged.RemoveAllListeners();
+            levelDropdown.onValueChanged.AddListener(i => { levelFilter = i >= 0 && i < levelValues.Count ? levelValues[i] : 0; OnFilterChanged(); });
+        }
+        var rc = screen.Find("ResultCount");
+        if (rc != null) resultCount = rc.GetComponent<TextMeshProUGUI>();
+        var si = screen.Find("SearchInput");
+        if (si != null)
+        {
+            searchInput = si.GetComponent<TMP_InputField>();
+            var f = KoreanFont.Get();
+            if (f != null) searchInput.fontAsset = f;
+            searchInput.characterLimit = 40;
+            searchInput.onValueChanged.RemoveAllListeners();
+            searchInput.onValueChanged.AddListener(OnSearchChanged);
+        }
+        if (screen.Find("SearchClearButton") != null) Click("SearchClearButton", ClearSearch);
+        if (screen.Find("FilterResetButton") != null) Click("FilterResetButton", ResetFilters);
+        foreach (var t in screen.GetComponentsInChildren<TextMeshProUGUI>(true)) KoreanFont.Apply(t);   // 드롭다운 템플릿 포함, 런타임 한글 폰트 적용
+    }
+
+    // ================= 검색 / 레벨 필터 =================
+    // 레벨 드롭다운 항목은 카드 DB에 실제로 있는 레벨로 만든다 (카드가 늘어도 코드 수정 불필요)
+    void RebuildLevelOptions()
+    {
+        if (levelDropdown == null) return;
+        var levels = new SortedSet<int>();
+        foreach (var c in CardDatabase.All) if (c.Level > 0) levels.Add(c.Level);
+        levelValues.Clear(); levelValues.Add(0);
+        var names = new List<string> { "레벨 전체" };
+        foreach (var l in levels) { levelValues.Add(l); names.Add("Lv." + l); }
+        levelDropdown.ClearOptions();
+        levelDropdown.AddOptions(names);
+        int idx = levelValues.IndexOf(levelFilter);
+        if (idx < 0) { idx = 0; levelFilter = 0; }
+        levelDropdown.SetValueWithoutNotify(idx);
+        levelDropdown.RefreshShownValue();
+    }
+
+    // 타이핑 중에는 0.15초 뒤에 한 번만 목록을 다시 계산한다 (카드가 많을 때 글자마다 필터링하지 않도록)
+    void OnSearchChanged(string s)
+    {
+        query = s ?? "";
+        if (searchRoutine != null) app.StopCoroutine(searchRoutine);
+        searchRoutine = app.StartCoroutine(ApplySearchDelayed());
+    }
+
+    IEnumerator ApplySearchDelayed()
+    {
+        yield return new WaitForSecondsRealtime(0.15f);
+        searchRoutine = null;
+        OnFilterChanged();
+    }
+
+    void ClearSearch()
+    {
+        query = "";
+        if (searchInput != null) searchInput.SetTextWithoutNotify("");
+        OnFilterChanged();
+    }
+
+    void ResetFilters()
+    {
+        typeFilter = 0; colorFilter = 0; levelFilter = 0; query = "";
+        if (searchInput != null) searchInput.SetTextWithoutNotify("");
+        if (levelDropdown != null) { levelDropdown.SetValueWithoutNotify(0); levelDropdown.RefreshShownValue(); }
+        OnFilterChanged();
+    }
+
+    // 공백으로 나눈 단어가 모두 들어 있어야 통과한다 (AND). 이름/카드번호/효과 텍스트를 대소문자 구분 없이 검색하고,
+    // 단어가 초성뿐이면 카드 이름의 초성과도 비교한다.
+    bool MatchesQuery(CardData c)
+    {
+        if (string.IsNullOrEmpty(query)) return true;
+        foreach (var raw in query.Trim().ToLowerInvariant().Split(' '))
+        {
+            if (raw.Length == 0) continue;
+            if (SearchText(c).Contains(raw)) continue;
+            if (IsChoseong(raw) && Choseong(c.Name).Contains(raw)) continue;
+            return false;
+        }
+        return true;
+    }
+
+    static string SearchText(CardData c)
+    {
+        string s;
+        if (!searchCache.TryGetValue(c.Id, out s))
+        {
+            s = (c.Name + " " + c.Id + " " + CardText.Body(c)).ToLowerInvariant();
+            searchCache[c.Id] = s;
+        }
+        return s;
+    }
+
+    static string Choseong(string s)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char ch in s)
+            sb.Append(ch >= 0xAC00 && ch <= 0xD7A3 ? Cho[(ch - 0xAC00) / 588] : ch);
+        return sb.ToString();
+    }
+
+    static bool IsChoseong(string t)
+    {
+        if (t.Length == 0) return false;
+        foreach (char ch in t) if (Cho.IndexOf(ch) < 0) return false;
+        return true;
+    }
+
 
     // ================= 행 생성 / 바인딩 =================
     // 행은 목록이 필요할 때만 (화면에 보이는 수 + 여유분) 한 번씩 만들고 이후 계속 재사용한다.
@@ -267,6 +465,8 @@ public class DeckBuilderUi
         if (typeFilter == 4 && c.Type != CardType.DigiEgg) return false;
         if (colorFilter == 1 && (c.Colors & CardColor.Red) == 0) return false;
         if (colorFilter == 2 && (c.Colors & CardColor.Blue) == 0) return false;
+        if (levelFilter != 0 && c.Level != levelFilter) return false;
+        if (!MatchesQuery(c)) return false;
         return true;
     }
 
@@ -300,6 +500,7 @@ public class DeckBuilderUi
         catalogItems.Clear();
         foreach (var c in CardDatabase.All) if (Passes(c)) catalogItems.Add(c);
         catalogItems.Sort(Compare);
+        if (resultCount != null) resultCount.text = catalogItems.Count + "장";
         catalogList.SetCount(catalogItems.Count);
     }
 
