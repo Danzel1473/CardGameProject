@@ -8,13 +8,18 @@ using UnityEngine.UI;
 /// <summary>
 /// 덱 빌더. 왼쪽: 카드 목록(타입/색 필터, +/-로 추가·제거) / 가운데: 선택한 카드 정보 / 오른쪽: 내 덱(이름 변경, 장수, 구축 규칙 검사).
 /// 변경은 즉시 저장된다 (PlayerProfile). 카드 보유 장수 제한은 PlayerProfile.Owned()로 걸린다 (뽑기 연동 지점).
+///
+/// 화면 틀은 씬(MenuCanvas/DeckBuilder)에 구워 둘 수 있다. 구워진 오브젝트는 이름으로 찾아 리스너만 연결하므로
+/// 위치, 크기, 색은 에디터에서 자유롭게 고쳐도 되지만 **오브젝트 이름은 바꾸면 안 된다**. 구워진 화면이 없으면 Create()가 코드로 만든다.
+/// 카드 목록과 내 덱 목록은 VirtualList로 화면에 보이는 행만 만들어 재사용한다 (행 모양: CatalogRow / DeckRow 프리팹).
 /// </summary>
 public class DeckBuilderUi
 {
     readonly AppRoot app;
     readonly MenuUi menu;
     readonly RectTransform screen;
-    RectTransform catalogContent, deckContent;
+    VirtualList<CardRowView> catalogList, deckList;
+    readonly List<CardData> catalogItems = new List<CardData>(), deckItems = new List<CardData>();
     TextMeshProUGUI infoTitle, infoBody, deckLabel, countsText, errorText, noticeText;
     TMP_InputField nameInput;
     RawImage infoArt;
@@ -27,15 +32,16 @@ public class DeckBuilderUi
     Coroutine noticeRoutine;
 
     static readonly Color Normal = new Color(0.2f, 0.25f, 0.4f, 0.95f), Active = new Color(0.25f, 0.5f, 0.95f, 0.95f);
+    static readonly Color Bg = new Color(0.05f, 0.07f, 0.12f, 1f);
 
     DeckList Cur { get { return PlayerProfile.Decks[index]; } }
 
     public DeckBuilderUi(AppRoot app, MenuUi menu, RectTransform root)
     {
         this.app = app; this.menu = menu;
-        screen = UiKit.Panel(root, "DeckBuilder", new Color(0.05f, 0.07f, 0.12f, 1f));
-        UiKit.Stretch(screen);
-        Build();
+        screen = root.Find("DeckBuilder") as RectTransform;
+        if (screen == null) screen = Create(root);   // 구워진 화면이 없을 때만 코드로 생성
+        Bind();
         screen.gameObject.SetActive(false);
     }
 
@@ -45,6 +51,8 @@ public class DeckBuilderUi
     {
         index = Mathf.Clamp(PlayerProfile.Selected, 0, PlayerProfile.Decks.Count - 1);
         screen.gameObject.SetActive(true);
+        RebuildCatalogItems();
+        catalogList.ScrollToTop();
         Refresh();
     }
 
@@ -56,63 +64,71 @@ public class DeckBuilderUi
         menu.ShowMain();
     }
 
-    // ================= 레이아웃 =================
-    void Build()
+    // ================= 생성 (리스너 없음) =================
+    /// <summary>에디터에서 호출: 덱 편집 화면을 만들어 씬에 굽는다 (비활성 상태로).</summary>
+    public static RectTransform Bake(RectTransform root)
     {
-        var title = UiKit.Text(screen, "덱 편집", 48, TextAlignmentOptions.Left, Color.white);
+        var s = Create(root);
+        s.gameObject.SetActive(false);
+        return s;
+    }
+
+    public static RectTransform Create(RectTransform root)
+    {
+        var screen = UiKit.Panel(root, "DeckBuilder", Bg);
+        UiKit.Stretch(screen);
+
+        var title = UiKit.Text(screen, "덱 편집", 48, TextAlignmentOptions.Left, Color.white); title.name = "Title";
         UiKit.Place(title.rectTransform, 24, 18, 500, 64);
-        UiKit.Button(screen, "메인으로", 1696, 18, 200, 64, Close, 28);
+        UiKit.Button(screen, "메인으로", 1696, 18, 200, 64, null, 28).name = "CloseButton";
 
         // ---- 왼쪽: 카드 목록 ----
         for (int i = 0; i < typeNames.Length; i++)
-        {
-            int ti = i;
-            typeButtons.Add(UiKit.Button(screen, typeNames[i], 24 + i * 190, 100, 182, 52, () => { typeFilter = ti; RefreshCatalog(); }, 26));
-        }
+            UiKit.Button(screen, typeNames[i], 24 + i * 190, 100, 182, 52, null, 26).name = "TypeButton_" + i;
         for (int i = 0; i < colorNames.Length; i++)
-        {
-            int ci = i;
-            colorButtons.Add(UiKit.Button(screen, colorNames[i] == "전체" ? "모든 색" : colorNames[i], 24 + i * 190, 162, 182, 52, () => { colorFilter = ci; RefreshCatalog(); }, 26));
-        }
-        UiKit.MakeScroll(screen, 24, 226, 956, 830, out catalogContent);
+            UiKit.Button(screen, colorNames[i] == "전체" ? "모든 색" : colorNames[i], 24 + i * 190, 162, 182, 52, null, 26).name = "ColorButton_" + i;
+        RectTransform catalogContent;
+        UiKit.MakeScroll(screen, 24, 226, 956, 830, out catalogContent, false).name = "CatalogScroll";
 
         // ---- 가운데: 카드 정보 ----
         var info = UiKit.Panel(screen, "InfoPanel", new Color(0f, 0f, 0f, 0.35f));
         UiKit.Place(info, 1000, 100, 400, 956);
-        infoTitle = UiKit.Text(info, "", 40, TextAlignmentOptions.Center, new Color(1f, 0.9f, 0.5f));
+        var infoTitle = UiKit.Text(info, "카드 이름  (카드번호)", 40, TextAlignmentOptions.Center, new Color(1f, 0.9f, 0.5f)); infoTitle.name = "InfoTitle";
         UiKit.Place(infoTitle.rectTransform, 10, 14, 380, 64);
         infoTitle.enableAutoSizing = true; infoTitle.fontSizeMin = 22; infoTitle.fontSizeMax = 40;
         var artGo = new GameObject("Art", typeof(RectTransform), typeof(RawImage));
         artGo.transform.SetParent(info, false);
-        infoArt = artGo.GetComponent<RawImage>(); infoArt.raycastTarget = false;
-        UiKit.Place(infoArt.rectTransform, 16, 84, 368, 263);
-        infoBody = UiKit.Text(info, "", 26, TextAlignmentOptions.TopLeft, Color.white);
+        var art = artGo.GetComponent<RawImage>(); art.raycastTarget = false; art.color = new Color(0.5f, 0.5f, 0.5f);
+        UiKit.Place(art.rectTransform, 16, 84, 368, 263);
+        var infoBody = UiKit.Text(info, "카드를 선택하면 정보가 표시됩니다.", 26, TextAlignmentOptions.TopLeft, Color.white); infoBody.name = "InfoBody";
         UiKit.Place(infoBody.rectTransform, 16, 360, 368, 580);
         infoBody.enableAutoSizing = true; infoBody.fontSizeMin = 16; infoBody.fontSizeMax = 26;
 
         // ---- 오른쪽: 내 덱 ----
         float rx = 1420, rw = 476;
-        UiKit.Button(screen, "<", rx, 100, 70, 56, () => SwitchDeck(-1), 30);
-        deckLabel = UiKit.Text(screen, "", 28, TextAlignmentOptions.Center, Color.white);
+        UiKit.Button(screen, "<", rx, 100, 70, 56, null, 30).name = "PrevDeckButton";
+        var deckLabel = UiKit.Text(screen, "덱 1 / 1", 28, TextAlignmentOptions.Center, Color.white); deckLabel.name = "DeckLabel";
         UiKit.Place(deckLabel.rectTransform, rx + 76, 100, rw - 152, 56);
-        UiKit.Button(screen, ">", rx + rw - 70, 100, 70, 56, () => SwitchDeck(1), 30);
-        BuildNameInput(rx, 164, rw, 56);
-        countsText = UiKit.Text(screen, "", 28, TextAlignmentOptions.Left, Color.white);
-        UiKit.Place(countsText.rectTransform, rx, 230, rw, 40);
-        noticeText = UiKit.Text(screen, "", 24, TextAlignmentOptions.Left, new Color(1f, 0.85f, 0.4f));
-        UiKit.Place(noticeText.rectTransform, rx, 272, rw, 34);
-        errorText = UiKit.Text(screen, "", 22, TextAlignmentOptions.TopLeft, new Color(1f, 0.55f, 0.5f));
-        UiKit.Place(errorText.rectTransform, rx, 308, rw, 96);
-        errorText.enableAutoSizing = true; errorText.fontSizeMin = 14; errorText.fontSizeMax = 22;
-        UiKit.MakeScroll(screen, rx, 410, rw, 470, out deckContent);
-        UiKit.Button(screen, "새 덱", rx, 896, 150, 60, NewDeck, 26);
-        UiKit.Button(screen, "복제", rx + 163, 896, 150, 60, DuplicateDeck, 26);
-        UiKit.Button(screen, "삭제", rx + 326, 896, 150, 60, DeleteDeck, 26);
-        var hint = UiKit.Text(screen, "변경 내용은 자동으로 저장됩니다.", 22, TextAlignmentOptions.Left, new Color(0.62f, 0.68f, 0.8f));
+        UiKit.Button(screen, ">", rx + rw - 70, 100, 70, 56, null, 30).name = "NextDeckButton";
+        CreateNameInput(screen, rx, 164, rw, 56);
+        var counts = UiKit.Text(screen, "덱 0 / 50     디지타마 0 / 5", 28, TextAlignmentOptions.Left, Color.white); counts.name = "CountsText";
+        UiKit.Place(counts.rectTransform, rx, 230, rw, 40);
+        var notice = UiKit.Text(screen, "", 24, TextAlignmentOptions.Left, new Color(1f, 0.85f, 0.4f)); notice.name = "NoticeText";
+        UiKit.Place(notice.rectTransform, rx, 272, rw, 34);
+        var err = UiKit.Text(screen, "구축 규칙을 만족합니다. 대전에 사용할 수 있습니다.", 22, TextAlignmentOptions.TopLeft, new Color(0.55f, 0.9f, 0.6f)); err.name = "ErrorText";
+        UiKit.Place(err.rectTransform, rx, 308, rw, 96);
+        err.enableAutoSizing = true; err.fontSizeMin = 14; err.fontSizeMax = 22;
+        RectTransform deckContent;
+        UiKit.MakeScroll(screen, rx, 410, rw, 470, out deckContent, false).name = "DeckScroll";
+        UiKit.Button(screen, "새 덱", rx, 896, 150, 60, null, 26).name = "NewDeckButton";
+        UiKit.Button(screen, "복제", rx + 163, 896, 150, 60, null, 26).name = "DuplicateButton";
+        UiKit.Button(screen, "삭제", rx + 326, 896, 150, 60, null, 26).name = "DeleteButton";
+        var hint = UiKit.Text(screen, "변경 내용은 자동으로 저장됩니다.", 22, TextAlignmentOptions.Left, new Color(0.62f, 0.68f, 0.8f)); hint.name = "Hint";
         UiKit.Place(hint.rectTransform, rx, 970, rw, 34);
+        return screen;
     }
 
-    void BuildNameInput(float x, float y, float w, float h)
+    static void CreateNameInput(RectTransform screen, float x, float y, float w, float h)
     {
         var go = new GameObject("NameInput", typeof(RectTransform), typeof(Image), typeof(TMP_InputField));
         go.transform.SetParent(screen, false);
@@ -124,22 +140,113 @@ public class DeckBuilderUi
         UiKit.Stretch((RectTransform)area.transform, 12, 6, 12, 6);
 
         var txt = GameHud.Label((RectTransform)area.transform, "", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10), 28);
+        txt.name = "Text";
         UiKit.Stretch(txt.rectTransform); txt.alignment = TextAlignmentOptions.Left;
         var ph = GameHud.Label((RectTransform)area.transform, "덱 이름", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10), 28);
+        ph.name = "Placeholder";
         UiKit.Stretch(ph.rectTransform); ph.alignment = TextAlignmentOptions.Left; ph.color = new Color(1f, 1f, 1f, 0.35f);
 
-        nameInput = go.GetComponent<TMP_InputField>();
-        nameInput.textViewport = (RectTransform)area.transform;
-        nameInput.textComponent = txt;
-        nameInput.placeholder = ph;
+        var input = go.GetComponent<TMP_InputField>();
+        input.textViewport = (RectTransform)area.transform;
+        input.textComponent = txt;
+        input.placeholder = ph;
         var f = KoreanFont.Get();
-        if (f != null) nameInput.fontAsset = f;
-        nameInput.characterLimit = 24;
+        if (f != null) input.fontAsset = f;
+        input.characterLimit = 24;
+    }
+
+    // ================= 연결 (런타임 동작) =================
+    Transform Find(string path)
+    {
+        var t = screen.Find(path);
+        if (t == null) throw new System.Exception("DeckBuilderUi: 'DeckBuilder/" + path + "' 오브젝트를 찾지 못했습니다. 구워진 화면의 오브젝트 이름을 바꾸지 마세요.");
+        return t;
+    }
+
+    Button Btn(string path) { return Find(path).GetComponent<Button>(); }
+    TextMeshProUGUI Txt(string path) { return Find(path).GetComponent<TextMeshProUGUI>(); }
+
+    void Click(string path, System.Action a)
+    {
+        var b = Btn(path);
+        b.onClick.RemoveAllListeners();
+        b.onClick.AddListener(() => a());
+    }
+
+    void Bind()
+    {
+        Click("CloseButton", Close);
+
+        typeButtons.Clear(); colorButtons.Clear();
+        for (int i = 0; i < typeNames.Length; i++)
+        {
+            int ti = i;
+            Click("TypeButton_" + i, () => { typeFilter = ti; OnFilterChanged(); });
+            typeButtons.Add(Btn("TypeButton_" + i));
+        }
+        for (int i = 0; i < colorNames.Length; i++)
+        {
+            int ci = i;
+            Click("ColorButton_" + i, () => { colorFilter = ci; OnFilterChanged(); });
+            colorButtons.Add(Btn("ColorButton_" + i));
+        }
+        catalogList = new VirtualList<CardRowView>(Find("CatalogScroll").GetComponent<ScrollRect>(), p => NewRow(p, true), BindCatalogRow, 56f, 6f, 8f);
+
+        infoTitle = Txt("InfoPanel/InfoTitle");
+        infoArt = Find("InfoPanel/Art").GetComponent<RawImage>();
+        infoBody = Txt("InfoPanel/InfoBody");
+
+        Click("PrevDeckButton", () => SwitchDeck(-1));
+        Click("NextDeckButton", () => SwitchDeck(1));
+        deckLabel = Txt("DeckLabel");
+        countsText = Txt("CountsText");
+        noticeText = Txt("NoticeText");
+        errorText = Txt("ErrorText");
+        deckList = new VirtualList<CardRowView>(Find("DeckScroll").GetComponent<ScrollRect>(), p => NewRow(p, false), BindDeckRow, 48f, 6f, 8f);
+        Click("NewDeckButton", NewDeck);
+        Click("DuplicateButton", DuplicateDeck);
+        Click("DeleteButton", DeleteDeck);
+
+        nameInput = Find("NameInput").GetComponent<TMP_InputField>();
+        var f = KoreanFont.Get();
+        if (f != null) nameInput.fontAsset = f;   // 구울 때 폰트와 상관없이 런타임 한글 폰트를 적용
+        nameInput.onEndEdit.RemoveAllListeners();
         nameInput.onEndEdit.AddListener(s => { if (s.Trim().Length > 0) { Cur.Name = s.Trim(); PlayerProfile.Save(); } Refresh(); });
     }
 
+    // ================= 행 생성 / 바인딩 =================
+    // 행은 목록이 필요할 때만 (화면에 보이는 수 + 여유분) 한 번씩 만들고 이후 계속 재사용한다.
+    CardRowView NewRow(Transform parent, bool catalog)
+    {
+        var prefab = catalog ? app.catalogRowPrefab : app.deckRowPrefab;
+        CardRowView row = null;
+        if (prefab != null)
+        {
+            var go = Object.Instantiate(prefab, parent, false);
+            row = go.GetComponent<CardRowView>();
+            if (row == null) Debug.LogWarning("DeckBuilderUi: 행 프리팹에 CardRowView가 없어 코드로 생성합니다 - " + prefab.name);
+        }
+        if (row == null) row = CardRowView.Create(parent, catalog);
+        row.Setup(Select, catalog ? (System.Action<CardData>)AddCard : null, RemoveCard);
+        return row;
+    }
+
+    void BindCatalogRow(CardRowView row, int i)
+    {
+        var c = catalogItems[i];
+        int n = Cur.CountOf(c.Id);
+        row.Bind(c, CardLine(c) + (n > 0 ? "    ×" + n : ""), selected == c);
+    }
+
+    void BindDeckRow(CardRowView row, int i)
+    {
+        var c = deckItems[i];
+        row.Bind(c, c.Name + "   ×" + Cur.CountOf(c.Id), selected == c);
+    }
+
     // ================= 갱신 =================
-    void Refresh() { RefreshCatalog(); RefreshDeck(); RefreshHeader(); RefreshInfo(); }
+    // 전체 갱신: 보이는 행의 내용만 다시 채운다 (행을 새로 만들지 않는다)
+    void Refresh() { RefreshFilterButtons(); catalogList.Refresh(); RefreshDeck(); RefreshHeader(); RefreshInfo(); }
 
     static int TypeOrder(CardType t) { return t == CardType.DigiEgg ? 0 : t == CardType.Digimon ? 1 : t == CardType.Tamer ? 2 : 3; }
 
@@ -174,48 +281,37 @@ public class DeckBuilderUi
         }
     }
 
-    void RefreshCatalog()
+    void RefreshFilterButtons()
     {
         for (int i = 0; i < typeButtons.Count; i++) UiKit.Tint(typeButtons[i], i == typeFilter ? Active : Normal);
         for (int i = 0; i < colorButtons.Count; i++) UiKit.Tint(colorButtons[i], i == colorFilter ? Active : Normal);
-        UiKit.Clear(catalogContent);
-        var list = new List<CardData>();
-        foreach (var c in CardDatabase.All) if (Passes(c)) list.Add(c);
-        list.Sort(Compare);
-        foreach (var c in list)
-        {
-            var card = c;
-            int n = Cur.CountOf(card.Id);
-            var row = UiKit.Row(catalogContent, 56, new Color(1f, 1f, 1f, 0.05f));
-            var bar = UiKit.Panel(row, "bar", CardView.ColorOf(card)); UiKit.Place(bar, 0, 0, 8, 56);
-            var label = UiKit.Button(row, CardLine(card) + (n > 0 ? "    ×" + n : ""), 14, 3, 690, 50, () => Select(card), 24);
-            UiKit.Tint(label, selected == card ? Active : Normal);
-            label.GetComponentInChildren<TextMeshProUGUI>().alignment = TextAlignmentOptions.Left;
-            label.GetComponentInChildren<TextMeshProUGUI>().margin = new Vector4(14, 0, 0, 0);
-            UiKit.Button(row, "+", 716, 3, 100, 50, () => AddCard(card), 30);
-            UiKit.Button(row, "-", 826, 3, 100, 50, () => RemoveCard(card), 30);
-        }
     }
 
+    void OnFilterChanged()
+    {
+        RefreshFilterButtons();
+        RebuildCatalogItems();
+        catalogList.ScrollToTop();
+    }
+
+    // 카탈로그 목록(어떤 카드가 몇 번째에 오는가)은 필터가 바뀔 때만 다시 계산한다. 덱 수량 변경은 행 내용만 갱신하면 된다.
+    void RebuildCatalogItems()
+    {
+        catalogItems.Clear();
+        foreach (var c in CardDatabase.All) if (Passes(c)) catalogItems.Add(c);
+        catalogItems.Sort(Compare);
+        catalogList.SetCount(catalogItems.Count);
+    }
+
+    // 덱 목록은 카드가 새로 들어오거나 빠지면 항목 수가 달라지므로 매번 다시 계산한다 (행은 재사용).
     void RefreshDeck()
     {
-        UiKit.Clear(deckContent);
-        var list = new List<CardData>();
-        foreach (var id in Cur.Eggs.Keys) list.Add(CardDatabase.ById(id));
-        foreach (var id in Cur.Cards.Keys) list.Add(CardDatabase.ById(id));
-        list.RemoveAll(c => c == null);
-        list.Sort((a, b) => { int r = TypeOrder(a.Type).CompareTo(TypeOrder(b.Type)); return r != 0 ? r : Compare(a, b); });
-        foreach (var c in list)
-        {
-            var card = c;
-            var row = UiKit.Row(deckContent, 48, new Color(1f, 1f, 1f, 0.05f));
-            var bar = UiKit.Panel(row, "bar", CardView.ColorOf(card)); UiKit.Place(bar, 0, 0, 6, 48);
-            var label = UiKit.Button(row, card.Name + "   ×" + Cur.CountOf(card.Id), 10, 2, 340, 44, () => Select(card), 24);
-            UiKit.Tint(label, selected == card ? Active : Normal);
-            label.GetComponentInChildren<TextMeshProUGUI>().alignment = TextAlignmentOptions.Left;
-            label.GetComponentInChildren<TextMeshProUGUI>().margin = new Vector4(12, 0, 0, 0);
-            UiKit.Button(row, "-", 360, 2, 90, 44, () => RemoveCard(card), 30);
-        }
+        deckItems.Clear();
+        foreach (var id in Cur.Eggs.Keys) deckItems.Add(CardDatabase.ById(id));
+        foreach (var id in Cur.Cards.Keys) deckItems.Add(CardDatabase.ById(id));
+        deckItems.RemoveAll(c => c == null);
+        deckItems.Sort((a, b) => { int r = TypeOrder(a.Type).CompareTo(TypeOrder(b.Type)); return r != 0 ? r : Compare(a, b); });
+        deckList.SetCount(deckItems.Count);
     }
 
     void RefreshHeader()
@@ -232,6 +328,7 @@ public class DeckBuilderUi
     {
         if (selected == null) { infoTitle.text = ""; infoArt.gameObject.SetActive(false); infoBody.text = "카드를 선택하면 정보가 표시됩니다."; return; }
         infoArt.gameObject.SetActive(true);
+        infoArt.color = Color.white;
         var tex = CardArt.GetOrPlaceholder(selected);
         infoArt.texture = tex; infoArt.uvRect = CardArt.CoverUv(tex, CardView.ArtAspect);
         infoTitle.text = selected.Name + "  (" + selected.Id + ")";
@@ -239,7 +336,7 @@ public class DeckBuilderUi
     }
 
     // ================= 동작 =================
-    void Select(CardData c) { selected = c; RefreshCatalog(); RefreshDeck(); RefreshInfo(); }
+    void Select(CardData c) { selected = c; catalogList.Refresh(); deckList.Refresh(); RefreshInfo(); }
 
     void AddCard(CardData c)
     {

@@ -5,7 +5,9 @@ using UnityEngine;
 public class AppRoot : MonoBehaviour
 {
     public Camera cam;
-    public GameObject battleTemplate;   // 씬에 구워 둔 대전 보드(비활성). 대전마다 복제해서 쓴다.
+    public GameObject battleTemplate;
+    public RectTransform menuCanvas;
+    public GameObject catalogRowPrefab, deckRowPrefab;   // 덱 편집 화면의 카드 행 프리팹. 비어 있으면 코드로 생성한다.    // 씬에 구워 둔 메뉴 캔버스(MenuCanvas). 비어 있으면 코드로 생성한다.   // 씬에 구워 둔 대전 보드(비활성). 대전마다 복제해서 쓴다.
     GameObject battle;
     MenuUi menu;
 
@@ -13,7 +15,9 @@ public class AppRoot : MonoBehaviour
     {
         CardCatalogIO.LoadExternal();     // 외부 카드 JSON이 있으면 카탈로그에 반영 (덱 불러오기보다 먼저)
         PlayerProfile.Load();
-        var canvas = UiKit.CreateCanvas(transform, "MenuCanvas");
+        RectTransform canvas;
+        if (menuCanvas != null) { UiKit.EnsureEventSystem(); canvas = menuCanvas; }
+        else canvas = UiKit.CreateCanvas(transform, "MenuCanvas");
         menu = new MenuUi(this, canvas);
         menu.ShowMain();
     }

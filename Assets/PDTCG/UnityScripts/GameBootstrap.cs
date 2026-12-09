@@ -13,6 +13,12 @@ public class GameBootstrap : MonoBehaviour
     [Tooltip("씬에 구워 둔 대전 보드(Game_Template, 비활성). 대전마다 복제해서 쓴다. 비워 두면 기존처럼 코드로 생성한다.")]
     public GameObject battleTemplate;
 
+    [Tooltip("씬에 구워 둔 메뉴 캔버스(MenuCanvas). 비워 두면 기존처럼 코드로 생성한다.")]
+    public RectTransform menuCanvas;
+
+    [Tooltip("덱 편집 화면의 카드 행 프리팹 (카탈로그 행 / 덱 행). 비워 두면 기존처럼 코드로 생성한다.")]
+    public GameObject catalogRowPrefab, deckRowPrefab;
+
     void Awake()
     {
         KoreanFont.Override = koreanFont;
@@ -32,5 +38,8 @@ public class GameBootstrap : MonoBehaviour
         app.cam = cam;
         if (battleTemplate != null) battleTemplate.SetActive(false);   // 실수로 켜져 있어도 원본이 직접 실행되지 않게
         app.battleTemplate = battleTemplate;
+        app.menuCanvas = menuCanvas;
+        app.catalogRowPrefab = catalogRowPrefab;
+        app.deckRowPrefab = deckRowPrefab;
     }
 }

@@ -72,7 +72,7 @@ public static class UiKit
     public static void Tint(Button b, Color c) { b.GetComponent<Image>().color = c; }
 
     // 스크롤 목록: viewport(RectMask2D) + content(세로 레이아웃, 내용에 맞춰 늘어남). 마우스 휠/터치 드래그로 스크롤.
-    public static RectTransform MakeScroll(RectTransform parent, float x, float y, float w, float h, out RectTransform content)
+public static RectTransform MakeScroll(RectTransform parent, float x, float y, float w, float h, out RectTransform content, bool autoLayout = true)
     {
         var go = new GameObject("Scroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
         go.transform.SetParent(parent, false);
@@ -83,15 +83,19 @@ public static class UiKit
         vp.transform.SetParent(rt, false);
         Stretch((RectTransform)vp.transform);
 
-        var ct = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        var ct = new GameObject("Content", typeof(RectTransform));
         ct.transform.SetParent(vp.transform, false);
         content = (RectTransform)ct.transform;
         content.anchorMin = new Vector2(0f, 1f); content.anchorMax = new Vector2(1f, 1f); content.pivot = new Vector2(0.5f, 1f);
         content.anchoredPosition = Vector2.zero; content.sizeDelta = Vector2.zero;
-        var vlg = ct.GetComponent<VerticalLayoutGroup>();
-        vlg.spacing = 6; vlg.padding = new RectOffset(8, 8, 8, 8);
-        vlg.childControlHeight = true; vlg.childControlWidth = true; vlg.childForceExpandHeight = false; vlg.childForceExpandWidth = true;
-        ct.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        if (autoLayout)
+        {
+            // 일반 목록: 세로 레이아웃 + 내용에 맞춰 늘어남. (가상화 목록은 VirtualList가 행 위치와 content 높이를 직접 관리한다)
+            var vlg = ct.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 6; vlg.padding = new RectOffset(8, 8, 8, 8);
+            vlg.childControlHeight = true; vlg.childControlWidth = true; vlg.childForceExpandHeight = false; vlg.childForceExpandWidth = true;
+            ct.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        }
 
         var sr = go.GetComponent<ScrollRect>();
         sr.viewport = (RectTransform)vp.transform; sr.content = content;
