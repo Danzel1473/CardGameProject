@@ -1,0 +1,30 @@
+{
+    "id": "R-08",
+    "name": "Rally",
+    "type": "Option",
+    "colors": "Red",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 0,
+    "cost": 1,
+    "dp": 0,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [],
+    "evolve": [],
+    "effects": [
+        {
+            "trigger": "OnPlay",
+            "action": "Draw",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 2,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        }
+    ],
+    "inherited": []
+}

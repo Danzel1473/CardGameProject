@@ -1,0 +1,41 @@
+{
+    "id": "B-07",
+    "name": "Tsunamidrake",
+    "type": "Digimon",
+    "colors": "Blue",
+    "keywords": "Piercing",
+    "art": "",
+    "fx": "mega",
+    "inheritedKeywords": "None",
+    "level": 5,
+    "cost": 7,
+    "dp": 7000,
+    "securityAttack": 1,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "용형",
+        "수생형"
+    ],
+    "evolve": [
+        {
+            "colors": "Blue",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 4,
+            "cost": 3
+        },
+        {
+            "colors": "None",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "수생",
+            "level": 0,
+            "cost": 5
+        }
+    ],
+    "effects": [],
+    "inherited": []
+}

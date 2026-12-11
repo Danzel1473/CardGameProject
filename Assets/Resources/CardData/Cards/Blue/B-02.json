@@ -1,0 +1,31 @@
+{
+    "id": "B-02",
+    "name": "Tidekit",
+    "type": "Digimon",
+    "colors": "Blue",
+    "keywords": "Blocker",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 3,
+    "cost": 2,
+    "dp": 2000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "수생형"
+    ],
+    "evolve": [
+        {
+            "colors": "Blue",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 2,
+            "cost": 0
+        }
+    ],
+    "effects": [],
+    "inherited": []
+}

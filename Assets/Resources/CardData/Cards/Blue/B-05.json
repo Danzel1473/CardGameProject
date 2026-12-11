@@ -1,0 +1,32 @@
+{
+    "id": "B-05",
+    "name": "Frostling",
+    "type": "Digimon",
+    "colors": "Blue",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 4,
+    "cost": 4,
+    "dp": 4000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "수생형",
+        "빙결"
+    ],
+    "evolve": [
+        {
+            "colors": "Red, Blue",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 3,
+            "cost": 2
+        }
+    ],
+    "effects": [],
+    "inherited": []
+}

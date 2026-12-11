@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using DigiCore;
 using UnityEngine;
@@ -20,52 +21,106 @@ public class CardJson
 /// <summary>
 /// 카드 데이터 JSON 입출력.
 ///  - 내보내기: 지금 카탈로그 전체를 {persistentDataPath}/cards.sample.json 으로 저장 (카드 추가/수정용 템플릿)
-///  - 불러오기: Resources/CardData/cards.json 과 {persistentDataPath}/cards.json 을 읽어 카탈로그에 등록 (같은 Id면 교체)
-/// 형식은 프로젝트의 CARDS.md 참고.
+///  - 불러오기(엄격): 아래 위치의 카드 JSON을 읽어 카탈로그에 등록한다. 같은 카드번호는 나중에 읽은 위치가 덮어쓴다.
+///      Resources/CardData/cards.json → Resources/CardData/Cards/**/*.json → {persistentDataPath}/cards.json → {persistentDataPath}/Cards/**/*.json
+///    파일 하나에 카드 한 장({ "id": ... }) 또는 여러 장({ "cards": [...] })을 쓸 수 있다.
+///
+/// 엄격 모드: 문법 오류, 알 수 없는 키(오타), 값 타입 오류, 잘못된 enum 값, 필수 값(id, name, type, 효과의 trigger/action) 누락,
+/// 같은 위치 안의 카드번호 중복이 있으면 **그 카드를 오류 로그(파일, 카드번호, 이유)와 함께 건너뛴다.**
+/// 잘못된 값을 기본값으로 바꿔 몰래 등록하지 않는다. 같은 파일의 다른 카드는 계속 읽는다.
 /// </summary>
 public static class CardCatalogIO
 {
     public static string ExternalPath { get { return Path.Combine(Application.persistentDataPath, "cards.json"); } }
     public static string SamplePath { get { return Path.Combine(Application.persistentDataPath, "cards.sample.json"); } }
 
-    static T Parse<T>(string s, T def) where T : struct
-    {
-        if (string.IsNullOrEmpty(s)) return def;
-        try { return (T)Enum.Parse(typeof(T), s, true); }
-        catch { Debug.LogWarning("카드 JSON: '" + s + "' 은(는) " + typeof(T).Name + " 값이 아닙니다"); return def; }
-    }
+    /// <summary>카드 한 장당 JSON 파일을 두는 외부 폴더 (하위 폴더 포함 *.json 전부 읽는다)</summary>
+    public static string ExternalCardsFolder { get { return Path.Combine(Application.persistentDataPath, "Cards"); } }
+
+    /// <summary>마지막 LoadExternal에서 오류로 건너뛴 카드(또는 파일) 수</summary>
+    public static int LastSkipped { get; private set; }
 
     static string Nz(string s) { return string.IsNullOrEmpty(s) ? null : s; }
 
-    // ---------- JSON → 카드 ----------
-    static Effect ToEffect(EffectJson e)
+    // ---------- JSON → 카드 (엄격) ----------
+    static bool ParseEnum<T>(string s, T def, bool required, string field, List<string> errs, out T value) where T : struct
     {
+        value = def;
+        if (string.IsNullOrEmpty(s))
+        {
+            if (!required) return true;
+            errs.Add(field + " 이(가) 비어 있습니다 (필수)");
+            return false;
+        }
+        int num;
+        if (int.TryParse(s.Trim(), out num)) { errs.Add(field + " 에 숫자 대신 이름을 쓰세요 ('" + s + "')"); return false; }
+        T v;
+        if (Enum.TryParse(s, true, out v)) { value = v; return true; }
+        errs.Add(field + " '" + s + "' 은(는) " + typeof(T).Name + " 값이 아닙니다 (가능한 값: " + string.Join(", ", Enum.GetNames(typeof(T))) + ")");
+        return false;
+    }
+
+    static Effect ToEffect(EffectJson e, string field, List<string> errs)
+    {
+        Trigger trigger; EffectAction action; Condition cond, tcond;
+        ParseEnum(e.trigger, Trigger.OnPlay, true, field + ".trigger", errs, out trigger);
+        ParseEnum(e.action, EffectAction.Draw, true, field + ".action", errs, out action);
+        ParseEnum(e.condition, Condition.None, false, field + ".condition", errs, out cond);
+        ParseEnum(e.triggerCondition, Condition.None, false, field + ".triggerCondition", errs, out tcond);
         return new Effect
         {
-            Trigger = Parse(e.trigger, Trigger.OnPlay), Action = Parse(e.action, EffectAction.Draw), Condition = Parse(e.condition, Condition.None), TriggerCondition = Parse(e.triggerCondition, Condition.None),
+            Trigger = trigger, Action = action, Condition = cond, TriggerCondition = tcond,
             Amount = e.amount, MemoryCost = e.memoryCost, RestCost = e.restCost, OncePerTurn = e.oncePerTurn
         };
     }
 
-    public static CardData ToCard(CardJson j)
+    /// <summary>
+    /// 카드 JSON을 카드로 바꾼다. 문제가 하나라도 있으면 false를 돌려주고 이유를 errors에 추가한다 (이때 card는 null).
+    /// 잘못된 값을 기본값으로 대체하지 않는다.
+    /// </summary>
+    public static bool TryToCard(CardJson j, out CardData card, List<string> errors)
     {
+        card = null;
+        int start = errors.Count;
+        if (string.IsNullOrEmpty(j.id)) errors.Add("id 가 비어 있습니다");
+        if (string.IsNullOrEmpty(j.name)) errors.Add("name 이 비어 있습니다");
+
+        CardType type; CardColor colors; Keyword kw, ikw;
+        ParseEnum(j.type, CardType.Digimon, true, "type", errors, out type);
+        ParseEnum(j.colors, CardColor.None, false, "colors", errors, out colors);
+        ParseEnum(j.keywords, Keyword.None, false, "keywords", errors, out kw);
+        ParseEnum(j.inheritedKeywords, Keyword.None, false, "inheritedKeywords", errors, out ikw);
+
         var c = new CardData
         {
-            Id = j.id, Name = j.name, Type = Parse(j.type, CardType.Digimon), Colors = Parse(j.colors, CardColor.None),
-            Level = j.level, PlayCost = j.cost, Dp = j.dp, Keywords = Parse(j.keywords, Keyword.None), SecurityAttack = j.securityAttack,
-            Art = Nz(j.art), Fx = Nz(j.fx), InheritedKeywords = Parse(j.inheritedKeywords, Keyword.None), InheritedSecurityAttack = j.inheritedSecurityAttack
+            Id = j.id, Name = j.name, Type = type, Colors = colors,
+            Level = j.level, PlayCost = j.cost, Dp = j.dp, Keywords = kw, SecurityAttack = j.securityAttack,
+            Art = Nz(j.art), Fx = Nz(j.fx), InheritedKeywords = ikw, InheritedSecurityAttack = j.inheritedSecurityAttack
         };
-        if (j.traits != null) c.Traits.AddRange(j.traits);
+        if (j.traits != null)
+            for (int i = 0; i < j.traits.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(j.traits[i])) errors.Add("traits[" + i + "] 가 비어 있습니다");
+                else c.Traits.Add(j.traits[i]);
+            }
         if (j.evolve != null)
-            foreach (var r in j.evolve)
+            for (int i = 0; i < j.evolve.Length; i++)
+            {
+                var r = j.evolve[i];
+                CardColor rc;
+                ParseEnum(r.colors, CardColor.None, false, "evolve[" + i + "].colors", errors, out rc);
                 c.EvolveRules.Add(new EvolveRule
                 {
-                    Colors = Parse(r.colors, CardColor.None), Level = r.level, Cost = r.cost,
+                    Colors = rc, Level = r.level, Cost = r.cost,
                     Name = Nz(r.name), NameContains = Nz(r.nameContains), Trait = Nz(r.trait), TraitContains = Nz(r.traitContains)
                 });
-        if (j.effects != null) foreach (var e in j.effects) c.Effects.Add(ToEffect(e));
-        if (j.inherited != null) foreach (var e in j.inherited) c.Inherited.Add(ToEffect(e));
-        return c;
+            }
+        if (j.effects != null) for (int i = 0; i < j.effects.Length; i++) c.Effects.Add(ToEffect(j.effects[i], "effects[" + i + "]", errors));
+        if (j.inherited != null) for (int i = 0; i < j.inherited.Length; i++) c.Inherited.Add(ToEffect(j.inherited[i], "inherited[" + i + "]", errors));
+
+        if (errors.Count > start) return false;
+        card = c;
+        return true;
     }
 
     // ---------- 카드 → JSON ----------
@@ -112,31 +167,100 @@ public static class CardCatalogIO
         return SamplePath;
     }
 
-    static int Apply(string text, string source)
+    static void Reject(string source, string id, IEnumerable<string> errs)
     {
+        LastSkipped++;
+        Debug.LogError("카드 JSON(" + source + ")" + (string.IsNullOrEmpty(id) ? "" : " [" + id + "]") + " 건너뜀: " + string.Join(" / ", errs));
+    }
+
+    /// <summary>
+    /// 읽을 수 있는 모든 카드 JSON을 카탈로그에 등록한다. 등록한 카드 수를 돌려주고, 오류로 건너뛴 수는 LastSkipped에 남는다.
+    /// 나중에 읽은 쪽이 같은 카드번호를 덮어쓴다 (C# 기본 카탈로그 &lt; Resources 묶음 &lt; Resources 카드별 &lt; 외부 묶음 &lt; 외부 카드별).
+    /// </summary>
+    public static int LoadExternal()
+    {
+        LastSkipped = 0;
         int n = 0;
-        try
-        {
-            var f = JsonUtility.FromJson<CardFile>(text);
-            if (f == null || f.cards == null) return 0;
-            foreach (var j in f.cards)
-            {
-                if (string.IsNullOrEmpty(j.id) || string.IsNullOrEmpty(j.name)) { Debug.LogWarning("카드 JSON(" + source + "): id/name 이 비어 있는 카드를 건너뜁니다"); continue; }
-                CardDatabase.Register(ToCard(j));
-                n++;
-            }
-        }
-        catch (Exception ex) { Debug.LogWarning("카드 JSON(" + source + ") 읽기 실패: " + ex.Message); }
+        var ta = Resources.Load<TextAsset>("CardData/cards");
+        if (ta != null) n += ApplyText(ta.text, "Resources/CardData/cards", null);
+        n += LoadResourceCardFiles(new HashSet<string>());
+        if (File.Exists(ExternalPath)) n += ApplyText(File.ReadAllText(ExternalPath), ExternalPath, null);
+        n += LoadExternalCardFiles(new HashSet<string>());
+        if (LastSkipped > 0)
+            Debug.LogError("카드 JSON 오류로 " + LastSkipped + "건을 불러오지 못했습니다. 위의 오류 로그를 확인하세요. (에디터 메뉴: PDTCG/카드/카드 데이터 검사)");
         return n;
     }
 
-    /// <summary>Resources/CardData/cards.json → persistentDataPath/cards.json 순서로 읽어 카탈로그에 등록. 등록한 카드 수를 돌려준다.</summary>
-    public static int LoadExternal()
+    /// <summary>한 파일의 텍스트를 읽는다. { "cards": [...] } 묶음이면 카드마다, 아니면 카드 한 장으로 처리한다.</summary>
+    static int ApplyText(string text, string source, HashSet<string> seen)
+    {
+        object raw;
+        try { raw = CardJsonSchema.ParseRaw(text); }
+        catch (Exception ex) { LastSkipped++; Debug.LogError("카드 JSON(" + source + ") 문법 오류로 파일 전체를 건너뜁니다: " + ex.Message); return 0; }
+        var obj = raw as Dictionary<string, object>;
+        if (obj == null) { LastSkipped++; Debug.LogError("카드 JSON(" + source + ") 최상위가 객체({})가 아니라서 건너뜁니다"); return 0; }
+
+        if (obj.ContainsKey("cards"))
+        {
+            var arr = obj["cards"] as List<object>;
+            CardFile cf = null;
+            string readErr = null;
+            try { cf = JsonUtility.FromJson<CardFile>(text); } catch (Exception ex) { readErr = ex.Message; }
+            if (arr == null || cf == null || cf.cards == null)
+            {
+                LastSkipped++;
+                Debug.LogError("카드 JSON(" + source + ") 'cards' 를 배열([])로 읽지 못해 건너뜁니다" + (readErr != null ? ": " + readErr : ""));
+                return 0;
+            }
+            int n = 0, count = Math.Min(arr.Count, cf.cards.Length);
+            for (int i = 0; i < count; i++) if (ApplyOne(arr[i], cf.cards[i], source + "[" + i + "]", seen)) n++;
+            return n;
+        }
+
+        CardJson single = null;
+        string err = null;
+        try { single = JsonUtility.FromJson<CardJson>(text); } catch (Exception ex) { err = ex.Message; }
+        if (single == null)
+        {
+            var errs = CardJsonSchema.CheckKeys(obj);
+            errs.Add("JsonUtility 로 읽지 못했습니다" + (err != null ? ": " + err : ""));
+            Reject(source, null, errs);
+            return 0;
+        }
+        return ApplyOne(obj, single, source, seen) ? 1 : 0;
+    }
+
+    static bool ApplyOne(object rawNode, CardJson j, string source, HashSet<string> seen)
+    {
+        var errs = CardJsonSchema.CheckKeys(rawNode);   // 알 수 없는 키(오타), 값 타입 오류
+        CardData card = null;
+        if (j == null) errs.Add("카드를 읽지 못했습니다");
+        else if (TryToCard(j, out card, errs) && errs.Count == 0)
+        {
+            if (seen != null && !seen.Add(j.id)) errs.Add("카드번호 '" + j.id + "' 가 같은 위치의 다른 파일과 중복됩니다 (먼저 읽은 쪽을 유지)");
+            else { CardDatabase.Register(card); return true; }
+        }
+        Reject(source, j != null ? j.id : null, errs);
+        return false;
+    }
+
+    static int LoadResourceCardFiles(HashSet<string> seen)
     {
         int n = 0;
-        var ta = Resources.Load<TextAsset>("CardData/cards");
-        if (ta != null) n += Apply(ta.text, "Resources/CardData/cards");
-        if (File.Exists(ExternalPath)) n += Apply(File.ReadAllText(ExternalPath), ExternalPath);
+        var all = Resources.LoadAll<TextAsset>("CardData/Cards");   // 하위 폴더 포함
+        Array.Sort(all, (a, b) => string.CompareOrdinal(a.name, b.name));   // 읽는 순서를 고정해 중복 처리 결과가 매번 같게
+        foreach (var t in all) n += ApplyText(t.text, "Resources/CardData/Cards/" + t.name, seen);
+        return n;
+    }
+
+    static int LoadExternalCardFiles(HashSet<string> seen)
+    {
+        var dir = ExternalCardsFolder;
+        if (!Directory.Exists(dir)) return 0;
+        int n = 0;
+        var files = Directory.GetFiles(dir, "*.json", SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.Ordinal);
+        foreach (var f in files) n += ApplyText(File.ReadAllText(f), f, seen);
         return n;
     }
 }

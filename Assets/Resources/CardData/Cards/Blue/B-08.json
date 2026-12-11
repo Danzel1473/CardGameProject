@@ -1,0 +1,32 @@
+{
+    "id": "B-08",
+    "name": "Tide Tamer",
+    "type": "Tamer",
+    "colors": "Blue",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 0,
+    "cost": 2,
+    "dp": 0,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "테이머"
+    ],
+    "evolve": [],
+    "effects": [
+        {
+            "trigger": "OnPlay",
+            "action": "Memory",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 1,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        }
+    ],
+    "inherited": []
+}

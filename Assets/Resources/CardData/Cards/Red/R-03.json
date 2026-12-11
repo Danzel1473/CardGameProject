@@ -1,0 +1,31 @@
+{
+    "id": "R-03",
+    "name": "Quickspark",
+    "type": "Digimon",
+    "colors": "Red",
+    "keywords": "Rush",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 3,
+    "cost": 3,
+    "dp": 2000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 1,
+    "traits": [
+        "전기형"
+    ],
+    "evolve": [
+        {
+            "colors": "Red",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 2,
+            "cost": 0
+        }
+    ],
+    "effects": [],
+    "inherited": []
+}

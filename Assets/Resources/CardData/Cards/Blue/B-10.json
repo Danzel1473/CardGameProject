@@ -1,0 +1,40 @@
+{
+    "id": "B-10",
+    "name": "Tide Surge",
+    "type": "Option",
+    "colors": "Blue",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 0,
+    "cost": 2,
+    "dp": 0,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [],
+    "evolve": [],
+    "effects": [
+        {
+            "trigger": "OnPlay",
+            "action": "Draw",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 1,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        },
+        {
+            "trigger": "Security",
+            "action": "DeleteDp",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 5000,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        }
+    ],
+    "inherited": []
+}

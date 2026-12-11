@@ -1,0 +1,40 @@
+{
+    "id": "B-04",
+    "name": "Wavehound",
+    "type": "Digimon",
+    "colors": "Blue",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 4,
+    "cost": 5,
+    "dp": 5000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "수생형"
+    ],
+    "evolve": [
+        {
+            "colors": "Blue",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 3,
+            "cost": 3
+        },
+        {
+            "colors": "None",
+            "name": "Aquapup",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 0,
+            "cost": 1
+        }
+    ],
+    "effects": [],
+    "inherited": []
+}

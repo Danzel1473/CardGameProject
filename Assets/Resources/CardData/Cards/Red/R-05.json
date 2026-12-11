@@ -1,0 +1,42 @@
+{
+    "id": "R-05",
+    "name": "Shieldling",
+    "type": "Digimon",
+    "colors": "Red",
+    "keywords": "Blocker, Jamming",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 4,
+    "cost": 4,
+    "dp": 4000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "수호형"
+    ],
+    "evolve": [
+        {
+            "colors": "Red, Blue",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 3,
+            "cost": 2
+        }
+    ],
+    "effects": [
+        {
+            "trigger": "Main",
+            "action": "DpBoost",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 2000,
+            "memoryCost": 1,
+            "restCost": false,
+            "oncePerTurn": true
+        }
+    ],
+    "inherited": []
+}

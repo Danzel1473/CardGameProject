@@ -1,0 +1,52 @@
+{
+    "id": "R-04",
+    "name": "Blazehound",
+    "type": "Digimon",
+    "colors": "Red",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 4,
+    "cost": 5,
+    "dp": 5000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "용형",
+        "화염"
+    ],
+    "evolve": [
+        {
+            "colors": "Red",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 3,
+            "cost": 3
+        },
+        {
+            "colors": "None",
+            "name": "Flamekit",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 0,
+            "cost": 1
+        }
+    ],
+    "effects": [
+        {
+            "trigger": "OnAttack",
+            "action": "DpBoost",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 2000,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        }
+    ],
+    "inherited": []
+}

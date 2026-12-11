@@ -1,0 +1,31 @@
+{
+    "id": "R-12",
+    "name": "Emberling",
+    "type": "Digimon",
+    "colors": "Red",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 3,
+    "cost": 3,
+    "dp": 3000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "화염"
+    ],
+    "evolve": [
+        {
+            "colors": "Red",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 2,
+            "cost": 0
+        }
+    ],
+    "effects": [],
+    "inherited": []
+}

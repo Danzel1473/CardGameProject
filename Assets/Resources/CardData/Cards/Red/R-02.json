@@ -1,0 +1,31 @@
+{
+    "id": "R-02",
+    "name": "Sparkbit",
+    "type": "Digimon",
+    "colors": "Red",
+    "keywords": "Blocker",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "Blocker",
+    "level": 3,
+    "cost": 2,
+    "dp": 2000,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "전기형"
+    ],
+    "evolve": [
+        {
+            "colors": "Red",
+            "name": "",
+            "nameContains": "",
+            "trait": "",
+            "traitContains": "",
+            "level": 2,
+            "cost": 0
+        }
+    ],
+    "effects": [],
+    "inherited": []
+}

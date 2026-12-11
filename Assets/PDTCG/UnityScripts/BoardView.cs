@@ -260,7 +260,10 @@ void Make(CardInstance c) { views[c.Uid] = CardView.Create(transform, c, cardPre
         }
         for (int j = 0; j < n - 1; j++) pv.Cards[j].SetStack(0);
         pv.Top.SetStack(n - 1);
-        pv.Top.SetDp(pv.Ref != null ? pv.Ref.Dp : pv.Top.Card.Data.Dp);
+        // 엔진은 연출보다 앞서 진행하므로, 이 디지몬이 이미 삭제되어 엔진 쪽 Cards가 비어 있을 수 있다 (예: 블록했다가 진 경우의 BlockDeclared 연출).
+        // 그때는 Ref.Dp(= Top 접근)가 예외를 던지므로 카드 원본 DP로 표시한다.
+        bool refAlive = pv.Ref != null && pv.Ref.Cards.Count > 0;
+        pv.Top.SetDp(refAlive ? pv.Ref.Dp : pv.Top.Card.Data.Dp);
     }
 
     // ---------- 연출 핸들러용 헬퍼 ----------

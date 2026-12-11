@@ -1,0 +1,52 @@
+{
+    "id": "R-07",
+    "name": "Rookie Tamer",
+    "type": "Tamer",
+    "colors": "Red",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 0,
+    "cost": 2,
+    "dp": 0,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "테이머"
+    ],
+    "evolve": [],
+    "effects": [
+        {
+            "trigger": "OnPlay",
+            "action": "Memory",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 1,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        },
+        {
+            "trigger": "EndOfYourTurn",
+            "action": "Memory",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 1,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": true
+        },
+        {
+            "trigger": "Main",
+            "action": "Draw",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 1,
+            "memoryCost": 1,
+            "restCost": false,
+            "oncePerTurn": true
+        }
+    ],
+    "inherited": []
+}

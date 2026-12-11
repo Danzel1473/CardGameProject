@@ -1,0 +1,42 @@
+{
+    "id": "R-09",
+    "name": "Guard Tamer",
+    "type": "Tamer",
+    "colors": "Red",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 0,
+    "cost": 3,
+    "dp": 0,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [
+        "테이머"
+    ],
+    "evolve": [],
+    "effects": [
+        {
+            "trigger": "OnPlay",
+            "action": "Draw",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 1,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        },
+        {
+            "trigger": "Security",
+            "action": "PlaySelf",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 0,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        }
+    ],
+    "inherited": []
+}

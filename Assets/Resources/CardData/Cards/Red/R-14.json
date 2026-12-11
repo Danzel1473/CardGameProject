@@ -1,0 +1,40 @@
+{
+    "id": "R-14",
+    "name": "Surge Drive",
+    "type": "Option",
+    "colors": "Red",
+    "keywords": "None",
+    "art": "",
+    "fx": "",
+    "inheritedKeywords": "None",
+    "level": 0,
+    "cost": 1,
+    "dp": 0,
+    "securityAttack": 0,
+    "inheritedSecurityAttack": 0,
+    "traits": [],
+    "evolve": [],
+    "effects": [
+        {
+            "trigger": "OnPlay",
+            "action": "Memory",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": 3,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        },
+        {
+            "trigger": "OnPlay",
+            "action": "DelayedMemory",
+            "condition": "None",
+            "triggerCondition": "None",
+            "amount": -3,
+            "memoryCost": 0,
+            "restCost": false,
+            "oncePerTurn": false
+        }
+    ],
+    "inherited": []
+}
